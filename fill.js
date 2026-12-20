@@ -31,21 +31,63 @@ globalThis.__syncshareFillPage = () => {
     button.after(badge);
   }
 
-  function showResult(message, isError = false) {
+  function createResultPanel(isError = false) {
     document.getElementById(TOAST_ID)?.remove();
-    const toast = document.createElement("div");
-    toast.id = TOAST_ID;
-    toast.textContent = message;
-    toast.setAttribute("role", "status");
-    toast.style.cssText = [
+    const panel = document.createElement("div");
+    panel.id = TOAST_ID;
+    panel.setAttribute("role", "status");
+    panel.style.cssText = [
       "position:fixed", "right:16px", `bottom:${document.getElementById("syncshare-stat-fill-button") ? "72px" : "16px"}`, "z-index:2147483647",
-      "max-width:calc(100vw - 32px)", "padding:10px 12px", "border-radius:8px",
-      "font:14px/1.4 system-ui,sans-serif", "white-space:pre-line",
+      "width:260px", "max-width:calc(100vw - 32px)", "box-sizing:border-box",
+      "padding:10px 12px", "border-radius:8px", "font:14px/1.4 system-ui,sans-serif",
       `color:${isError ? "#9B4A4A" : "#27343B"}`, "background:#fff",
       "border:1px solid #E5E8EB", "box-shadow:0 4px 16px rgba(0,0,0,.14)"
     ].join(";");
-    document.body.appendChild(toast);
-    setTimeout(() => toast.remove(), 8000);
+    return panel;
+  }
+
+  function mountResultPanel(panel) {
+    document.body.appendChild(panel);
+    setTimeout(() => panel.remove(), 8000);
+  }
+
+  function showResult(message, isError = false) {
+    const panel = createResultPanel(isError);
+    panel.textContent = message;
+    mountResultPanel(panel);
+  }
+
+  function showSummary(processed, applied, changed, attention, answerWord) {
+    const panel = createResultPanel();
+    const heading = document.createElement("div");
+    heading.textContent = `Обработано: ${processed} ${answerWord}`;
+    heading.style.cssText = "padding-bottom:6px;border-bottom:1px solid #E5E8EB;font:600 14px/1.35 system-ui,sans-serif";
+    panel.appendChild(heading);
+
+    const table = document.createElement("table");
+    table.setAttribute("aria-label", "Итоги заполнения");
+    table.style.cssText = "width:100%;margin:0;border-collapse:collapse;table-layout:fixed;background:transparent";
+    const rows = [
+      ["Применено", applied, "#286747"],
+      ["Изменено", changed, "#94612C"],
+      ["Требуют внимания", attention, "#9B4A4A"]
+    ];
+    rows.forEach(([label, count, activeColor], index) => {
+      const row = document.createElement("tr");
+      if (index < rows.length - 1) row.style.borderBottom = "1px solid #F0F1F2";
+      const color = count === 0 ? "#75818A" : activeColor;
+      const name = document.createElement("th");
+      name.scope = "row";
+      name.textContent = label;
+      name.style.cssText = `padding:5px 0;text-align:left;font:500 13px/1.35 system-ui,sans-serif;color:${color}`;
+      const value = document.createElement("td");
+      value.textContent = String(count);
+      value.style.cssText = `width:40px;padding:5px 0;text-align:center;font:700 13px/1.35 system-ui,sans-serif;font-variant-numeric:tabular-nums;color:${color}`;
+      row.append(name, value);
+      table.appendChild(row);
+    });
+    panel.appendChild(table);
+    mountResultPanel(panel);
   }
 
   function fail(message) {
@@ -246,11 +288,11 @@ globalThis.__syncshareFillPage = () => {
   }
 
   const applied = counts.selected + counts.changed;
-  const ready = applied + counts.already;
-  const attention = buttons.length - ready;
+  const ready = counts.selected + counts.already;
+  const attention = buttons.length - ready - counts.changed;
   const answerWord = buttons.length % 10 === 1 && buttons.length % 100 !== 11 ? "ответ" :
     buttons.length % 10 >= 2 && buttons.length % 10 <= 4 && (buttons.length % 100 < 12 || buttons.length % 100 > 14) ? "ответа" : "ответов";
-  showResult(`Обработано: ${buttons.length} ${answerWord}\nПрименено: ${ready} · Требуют внимания: ${attention}`);
+  showSummary(buttons.length, ready, counts.changed, attention, answerWord);
   return {
     ok: attention === 0, applied, changed: changedInputs, already: counts.already,
     failed: counts.failed, skipped: counts.noAnswers + counts.unsupported + counts.unavailable,
