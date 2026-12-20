@@ -45,15 +45,27 @@ globalThis.__syncshareFillPage = () => {
     ].join(";");
     const close = document.createElement("button");
     close.type = "button";
-    close.textContent = "×";
     close.setAttribute("aria-label", "Закрыть результат");
     close.style.cssText = [
-      "all:initial", "position:absolute", "top:-12px", "right:-12px",
-      "display:flex", "align-items:center", "justify-content:center", "width:24px", "height:24px",
+      "all:initial", "position:absolute", "top:-10px", "right:-10px",
+      "display:grid", "place-items:center", "width:20px", "height:20px",
       "box-sizing:border-box", "border:1px solid #E5E8EB", "border-radius:50%", "background:#fff",
-      "font:16px/1 system-ui,sans-serif", "color:#75818A", "cursor:pointer",
+      "color:#75818A", "cursor:pointer",
       "box-shadow:0 2px 6px rgba(0,0,0,.12)"
     ].join(";");
+    const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    icon.setAttribute("viewBox", "0 0 12 12");
+    icon.setAttribute("width", "12");
+    icon.setAttribute("height", "12");
+    icon.setAttribute("aria-hidden", "true");
+    const cross = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    cross.setAttribute("d", "M2 2l8 8M10 2L2 10");
+    cross.setAttribute("fill", "none");
+    cross.setAttribute("stroke", "currentColor");
+    cross.setAttribute("stroke-width", "1.6");
+    cross.setAttribute("stroke-linecap", "round");
+    icon.appendChild(cross);
+    close.appendChild(icon);
     close.addEventListener("click", () => panel.remove());
     close.addEventListener("focus", () => { close.style.outline = "2px solid #75818A"; });
     close.addEventListener("blur", () => { close.style.outline = "none"; });
@@ -202,9 +214,17 @@ globalThis.__syncshareFillPage = () => {
     const scope = host.querySelector('input[type="radio"]')
       ? host
       : host.closest(".answer, .que, .question") ?? host;
-    const matches = Array.from(scope.querySelectorAll('input[type="radio"]')).filter((input) =>
-      Array.from(input.labels ?? []).some((element) => normalizeLabel(element.textContent ?? "") === label)
-    );
+    const matches = Array.from(scope.querySelectorAll('input[type="radio"]')).filter((input) => {
+      const labelledBy = (input.getAttribute("aria-labelledby") ?? "").trim()
+        .split(/\s+/).filter(Boolean)
+        .map((id) => input.ownerDocument.getElementById(id)?.textContent ?? "").join(" ");
+      const candidates = [
+        ...Array.from(input.labels ?? []).map((element) => element.textContent ?? ""),
+        input.getAttribute("aria-label") ?? "",
+        labelledBy
+      ];
+      return candidates.some((text) => normalizeLabel(text) === label);
+    });
     return matches.length === 1 ? matches[0] : null;
   }
 
