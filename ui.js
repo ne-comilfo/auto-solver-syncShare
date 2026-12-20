@@ -29,6 +29,7 @@
     button.setAttribute("aria-label", "Заполнить ответы по статистике SyncShare");
     button.style.cssText = [
       "all:initial", "position:fixed", "right:16px", "bottom:16px", "z-index:2147483646",
+      "display:block", "width:260px", "max-width:calc(100vw - 32px)", "box-sizing:border-box", "text-align:center",
       "padding:12px 16px", "border-radius:8px", "background:#16803D", "color:#fff",
       "font:600 14px/1.3 system-ui,sans-serif", "cursor:pointer",
       "box-shadow:0 4px 16px rgba(0,0,0,.25)"

@@ -38,22 +38,39 @@ globalThis.__syncshareFillPage = () => {
     panel.setAttribute("role", "status");
     panel.style.cssText = [
       "position:fixed", "right:16px", `bottom:${document.getElementById("syncshare-stat-fill-button") ? "72px" : "16px"}`, "z-index:2147483647",
-      "width:260px", "max-width:calc(100vw - 32px)", "box-sizing:border-box",
+      "width:260px", "max-width:calc(100vw - 32px)", "box-sizing:border-box", "overflow:visible",
       "padding:10px 12px", "border-radius:8px", "font:14px/1.4 system-ui,sans-serif",
       `color:${isError ? "#9B4A4A" : "#27343B"}`, "background:#fff",
       "border:1px solid #E5E8EB", "box-shadow:0 4px 16px rgba(0,0,0,.14)"
     ].join(";");
+    const close = document.createElement("button");
+    close.type = "button";
+    close.textContent = "×";
+    close.setAttribute("aria-label", "Закрыть результат");
+    close.style.cssText = [
+      "all:initial", "position:absolute", "top:-12px", "right:-12px",
+      "display:flex", "align-items:center", "justify-content:center", "width:24px", "height:24px",
+      "box-sizing:border-box", "border:1px solid #E5E8EB", "border-radius:50%", "background:#fff",
+      "font:16px/1 system-ui,sans-serif", "color:#75818A", "cursor:pointer",
+      "box-shadow:0 2px 6px rgba(0,0,0,.12)"
+    ].join(";");
+    close.addEventListener("click", () => panel.remove());
+    close.addEventListener("focus", () => { close.style.outline = "2px solid #75818A"; });
+    close.addEventListener("blur", () => { close.style.outline = "none"; });
+    panel.appendChild(close);
     return panel;
   }
 
   function mountResultPanel(panel) {
     document.body.appendChild(panel);
-    setTimeout(() => panel.remove(), 8000);
   }
 
   function showResult(message, isError = false) {
     const panel = createResultPanel(isError);
-    panel.textContent = message;
+    const content = document.createElement("div");
+    content.textContent = message;
+    content.style.paddingRight = "12px";
+    panel.appendChild(content);
     mountResultPanel(panel);
   }
 
@@ -61,7 +78,7 @@ globalThis.__syncshareFillPage = () => {
     const panel = createResultPanel();
     const heading = document.createElement("div");
     heading.textContent = `Обработано: ${processed} ${answerWord}`;
-    heading.style.cssText = "padding-bottom:6px;border-bottom:1px solid #E5E8EB;font:600 14px/1.35 system-ui,sans-serif";
+    heading.style.cssText = "padding:0 12px 6px 0;border-bottom:1px solid #E5E8EB;font:600 14px/1.35 system-ui,sans-serif";
     panel.appendChild(heading);
 
     const table = document.createElement("table");
