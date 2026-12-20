@@ -1,5 +1,35 @@
 globalThis.__syncshareFillPage = () => {
   const TOAST_ID = "syncshare-stat-fill-result";
+  const STATUS = {
+    selected: { text: "Выбрано", color: "#286747", background: "#EAF4EC" },
+    already: { text: "Уже соответствует", color: "#286747", background: "#EAF4EC" },
+    changed: { text: "Изменено", color: "#94612C", background: "#FAF0E3" },
+    tie: { text: "Ничья", color: "#826817", background: "#F8F3DE" },
+    noAnswers: { text: "Пока нет ответов", color: "#9B4A4A", background: "#F9ECEB" },
+    unsupported: { text: "Не поддерживается", color: "#9B4A4A", background: "#F9ECEB" },
+    unavailable: { text: "Нет подходящего варианта", color: "#9B4A4A", background: "#F9ECEB" },
+    failed: { text: "Не удалось применить", color: "#9B4A4A", background: "#F9ECEB" }
+  };
+
+  function clearStatus(button) {
+    const next = button.nextElementSibling;
+    if (next?.dataset.syncshareFillStatus) next.remove();
+  }
+
+  function markStatus(button, status) {
+    clearStatus(button);
+    const badge = document.createElement("div");
+    const { text, color, background } = STATUS[status];
+    badge.dataset.syncshareFillStatus = status;
+    badge.textContent = text;
+    badge.style.cssText = [
+      "all:initial", "display:inline-flex", "align-items:center", "vertical-align:middle",
+      "margin-left:6px", "padding:2px 6px", "border-radius:5px", "white-space:nowrap",
+      "font:500 12px/1.3 system-ui,sans-serif", "pointer-events:none",
+      `color:${color}`, `background:${background}`
+    ].join(";");
+    button.after(badge);
+  }
 
   function showResult(message, isError = false) {
     document.getElementById(TOAST_ID)?.remove();
@@ -9,10 +39,10 @@ globalThis.__syncshareFillPage = () => {
     toast.setAttribute("role", "status");
     toast.style.cssText = [
       "position:fixed", "right:16px", `bottom:${document.getElementById("syncshare-stat-fill-button") ? "72px" : "16px"}`, "z-index:2147483647",
-      "max-width:360px", "padding:12px 16px", "border-radius:8px",
-      "font:14px/1.4 system-ui,sans-serif", "color:#fff",
-      `background:${isError ? "#B42318" : "#16803D"}`,
-      "box-shadow:0 4px 16px rgba(0,0,0,.25)"
+      "max-width:calc(100vw - 32px)", "padding:10px 12px", "border-radius:8px",
+      "font:14px/1.4 system-ui,sans-serif", "white-space:pre-line",
+      `color:${isError ? "#9B4A4A" : "#27343B"}`, "background:#fff",
+      "border:1px solid #E5E8EB", "box-shadow:0 4px 16px rgba(0,0,0,.14)"
     ].join(";");
     document.body.appendChild(toast);
     setTimeout(() => toast.remove(), 8000);
@@ -79,6 +109,13 @@ globalThis.__syncshareFillPage = () => {
     });
   }
 
+  function getEmptyMenuStatus(menu) {
+    const label = menu.querySelector(":scope > li.menu-item > .item-label")?.textContent?.trim();
+    if (label === "Пока нет ответов" || label === "No answer yet") return "noAnswers";
+    if (label === "Не поддерживается" || label === "Question unsupported") return "unsupported";
+    return null;
+  }
+
   function findSyncShareButtons() {
     const buttons = [];
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT);
@@ -129,72 +166,94 @@ globalThis.__syncshareFillPage = () => {
   if (buttons.length === 0) {
     return fail("На этой странице не найдены иконки SyncShare.");
   }
+  buttons.forEach(({ button }) => clearStatus(button));
   const inputs = Array.from(document.querySelectorAll('input[type="radio"], input[type="checkbox"]'));
+  const counts = Object.fromEntries(Object.keys(STATUS).map((status) => [status, 0]));
+  let changedInputs = 0;
 
-  let applied = 0;
-  let changed = 0;
-  let already = 0;
-  let failed = 0;
-  let skipped = 0;
-  let ties = 0;
-
-  for (const { button, host } of buttons) {
-    button.click();
-    const visibleMenus = menus.filter((menu) => !menu.hidden && getComputedStyle(menu).display !== "none");
-    if (visibleMenus.length !== 1) {
-      skipped++;
-      continue;
-    }
-
-    const rows = getStatisticsRows(visibleMenus[0]);
-    if (rows.length === 0) {
-      skipped++;
-      continue;
-    }
-
-    const greenRows = rows.filter((entry) => entry.green);
-    const pool = greenRows.length ? greenRows : rows;
-    const maximum = Math.max(...pool.map((entry) => entry.count));
-    const winners = pool.filter((entry) => entry.count === maximum);
-    if (winners.length !== 1) {
-      ties++;
-      continue;
-    }
-
-    const winner = winners[0].row;
-    if (winner.querySelector(":scope > ul.sub-menu")) {
-      skipped++;
-      continue;
-    }
-
-    const radio = findRadioByLabel(host, winner);
-    const checkbox = radio ? null : findCheckboxByState(host, winner);
-    if (radio?.checked || (checkbox && checkbox.input.checked === checkbox.checked)) {
-      already++;
-      continue;
-    }
-
-    const before = inputs.map((input) => input.checked);
-    if (radio && !radio.disabled) radio.click();
-    if (checkbox && !checkbox.input.disabled) checkbox.input.click();
-    if ((!radio && !checkbox) || (radio && !radio.checked) || (checkbox && checkbox.input.checked !== checkbox.checked)) {
-      winner.click();
-    }
-    const delta = inputs.filter((input, index) => input.checked !== before[index]).length;
-    const selected = radio ? radio.checked : checkbox ? checkbox.input.checked === checkbox.checked : delta > 0;
-    if (selected && delta) {
-      applied++;
-      changed += delta;
-    } else {
-      failed++;
+  function record(button, status) {
+    counts[status]++;
+    try {
+      markStatus(button, status);
+    } catch {
+      // Ошибка отрисовки не должна останавливать обработку остальных значков.
     }
   }
 
-  const details = [`Изменено ответов: ${applied}`];
-  if (already) details.push(`уже выбрано: ${already}`);
-  if (failed) details.push(`не удалось: ${failed}`);
-  if (skipped) details.push(`без данных: ${skipped}`);
-  if (ties) details.push(`ничья: ${ties}`);
-  showResult(details.join(" · "), failed > 0 || (applied === 0 && already === 0));
-  return { ok: failed === 0 && (applied > 0 || already > 0), applied, changed, already, failed, skipped, ties };
+  for (const { button, host } of buttons) {
+    try {
+      button.click();
+      const visibleMenus = menus.filter((menu) => !menu.hidden && getComputedStyle(menu).display !== "none");
+      if (visibleMenus.length !== 1) {
+        record(button, "failed");
+        continue;
+      }
+
+      const menu = visibleMenus[0];
+      const emptyStatus = getEmptyMenuStatus(menu);
+      if (emptyStatus) {
+        record(button, emptyStatus);
+        continue;
+      }
+
+      const rows = getStatisticsRows(menu);
+      if (rows.length === 0) {
+        record(button, "unavailable");
+        continue;
+      }
+
+      const greenRows = rows.filter((entry) => entry.green);
+      const pool = greenRows.length ? greenRows : rows;
+      const maximum = Math.max(...pool.map((entry) => entry.count));
+      const winners = pool.filter((entry) => entry.count === maximum);
+      if (winners.length !== 1) {
+        record(button, "tie");
+        continue;
+      }
+
+      const winner = winners[0].row;
+      const radio = findRadioByLabel(host, winner);
+      const checkbox = radio ? null : findCheckboxByState(host, winner);
+      if (radio?.checked || (checkbox && checkbox.input.checked === checkbox.checked)) {
+        record(button, "already");
+        continue;
+      }
+
+      const hasSubmenu = Boolean(winner.querySelector(":scope > ul.sub-menu"));
+      if (hasSubmenu && !radio && !checkbox) {
+        record(button, "failed");
+        continue;
+      }
+
+      const before = inputs.map((input) => input.checked);
+      if (radio && !radio.disabled) radio.click();
+      if (checkbox && !checkbox.input.disabled) checkbox.input.click();
+      if (!hasSubmenu && ((!radio && !checkbox) || (radio && !radio.checked) || (checkbox && checkbox.input.checked !== checkbox.checked))) {
+        winner.click();
+      }
+      const delta = inputs.filter((input, index) => input.checked !== before[index]).length;
+      const selected = radio ? radio.checked : checkbox ? checkbox.input.checked === checkbox.checked : delta > 0;
+      if (selected && delta) {
+        changedInputs += delta;
+        const replaced = inputs.some((input, index) => before[index] && !input.checked);
+        record(button, replaced ? "changed" : "selected");
+      } else {
+        record(button, "failed");
+      }
+    } catch {
+      record(button, "failed");
+    }
+  }
+
+  const applied = counts.selected + counts.changed;
+  const ready = applied + counts.already;
+  const attention = buttons.length - ready;
+  const answerWord = buttons.length % 10 === 1 && buttons.length % 100 !== 11 ? "ответ" :
+    buttons.length % 10 >= 2 && buttons.length % 10 <= 4 && (buttons.length % 100 < 12 || buttons.length % 100 > 14) ? "ответа" : "ответов";
+  showResult(`Обработано: ${buttons.length} ${answerWord}\nПрименено: ${ready} · Требуют внимания: ${attention}`);
+  return {
+    ok: attention === 0, applied, changed: changedInputs, already: counts.already,
+    failed: counts.failed, skipped: counts.noAnswers + counts.unsupported + counts.unavailable,
+    ties: counts.tie, counts
+  };
 };
